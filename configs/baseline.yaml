@@ -1,0 +1,21 @@
+# Initial baseline presets only; review and update after dataset analysis.
+audio:
+  sample_rate: 16000
+  mono: true
+  segment_seconds: 0.5
+
+features:
+  n_fft: 512
+  hop_length: 160
+  n_mels: 64
+  normalization: z_score
+
+training:
+  seed: 42
+  batch_size: 64
+  learning_rate: 0.001
+  epochs: 30
+  early_stopping_patience: 5
+
+classification:
+  labels: [no_drone, drone]

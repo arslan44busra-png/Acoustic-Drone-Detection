@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "acoustic-drone-detection"
+version = "0.1.0"
+description = "Lightweight CNN research project for acoustic drone detection."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+authors = [
+  { name = "Büşra Arslan" },
+  { name = "Yağmur Damla Kara" },
+]
+dependencies = [
+  "torch>=2.11,<2.12",
+  "torchaudio>=2.11,<2.12",
+  "numpy>=1.26",
+  "librosa>=0.10.2",
+  "soundfile>=0.12",
+  "pandas>=2.2",
+  "scipy>=1.13",
+  "matplotlib>=3.9",
+  "scikit-learn>=1.5",
+  "datasets>=3.0",
+  "huggingface_hub>=0.26",
+  "tqdm>=4.66",
+  "pyyaml>=6.0",
+  "streamlit>=1.39",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3"]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"

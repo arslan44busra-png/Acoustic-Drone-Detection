@@ -1,0 +1,53 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editors and notebooks
+.idea/
+.ipynb_checkpoints/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+token.txt
+hf_token.txt
+credentials.json
+
+# Datasets, audio, model weights, and generated artifacts
+data/raw/**
+data/processed/**
+data/splits/**
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/splits/.gitkeep
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.aac
+*.pt
+*.pth
+*.ckpt
+*.onnx
+checkpoints/**
+!checkpoints/.gitkeep
+# Temporary and OS files
+.tmp/
+*.tmp
+*.temp
+*.log
+*.swp
+Thumbs.db
+.DS_Store
