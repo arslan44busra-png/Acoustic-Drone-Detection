@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+import drone_detection.data_preparation as preparation
 from drone_detection.data_preparation import (
     PreparationConfig,
     create_split_manifests,
@@ -102,3 +103,26 @@ def test_segmentation_happens_after_split_and_is_reused(tmp_path: Path) -> None:
     assert all(sf.info(row["segment_path"]).frames == 8_000 for part in segments.values() for row in part)
     reused = segment_split_records(splits, tmp_path / "segments", config)
     assert [row["segment_path"] for row in reused["train"]] == [row["segment_path"] for row in segments["train"]]
+
+
+def test_interrupted_stream_resumes_from_checkpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [
+        {"audio": {"bytes": _audio_bytes(180 + label * 900 + index * 19), "path": None}, "label": label}
+        for index in range(10)
+        for label in (0, 1)
+    ]
+    config = PreparationConfig(samples_per_class=4, seed=9)
+    monkeypatch.setattr(preparation, "_CHECKPOINT_INTERVAL", 5)
+
+    def interrupted_stream():
+        yield from rows[:8]
+        raise RuntimeError("simulated interruption")
+
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        prepare_balanced_subset(interrupted_stream(), tmp_path / "resumable", config)
+    assert (tmp_path / "resumable" / "partial_scan_state.json").exists()
+
+    resumed, _ = prepare_balanced_subset(rows, tmp_path / "resumable", config)
+    uninterrupted, _ = prepare_balanced_subset(rows, tmp_path / "uninterrupted", config)
+    assert {row["audio_sha256"] for row in resumed} == {row["audio_sha256"] for row in uninterrupted}
+    assert not (tmp_path / "resumable" / "partial_scan_state.json").exists()
