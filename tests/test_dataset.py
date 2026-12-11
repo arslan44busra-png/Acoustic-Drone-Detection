@@ -61,13 +61,24 @@ def test_audio_feature_dataset_and_loaders(tmp_path: Path) -> None:
     loaders = make_dataloaders(
         splits["train"], splits["validation"], splits["test"],
         tmp_path / "loader-cache", feature_config=config, batch_size=2,
-        augmentation=AugmentationConfig(enabled=False),
+        augmentation=AugmentationConfig(
+            enabled=True,
+            random_gain_db=(6.0, 6.0),
+            gaussian_noise_std=0.0,
+            max_time_shift_seconds=0.0,
+            specaugment_frequency_mask=4,
+            specaugment_time_mask=4,
+        ),
     )
     batch_features, batch_labels = next(iter(loaders.train))
     assert batch_features.ndim == 4
     assert batch_features.shape[1:3] == (1, config.n_mels)
     assert batch_labels.ndim == 1
     assert all(torch.isfinite(batch_features.flatten()))
+    validation_dataset = loaders.validation.dataset
+    first_validation = validation_dataset[0][0]
+    second_validation = validation_dataset[0][0]
+    assert torch.equal(first_validation, second_validation)
 
 
 def test_split_rejects_too_few_independent_groups() -> None:

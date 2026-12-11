@@ -28,3 +28,6 @@ def test_baseline_config_has_expected_values() -> None:
     assert config["training"]["learning_rate"] == 0.001
     assert config["training"]["epochs"] == 30
     assert config["training"]["early_stopping_patience"] == 5
+    assert config["data"]["samples_per_class"] == 5000
+    assert config["data"]["smoke_samples_per_class"] < config["data"]["samples_per_class"]
+    assert config["data"]["split_ratios"] == [0.70, 0.15, 0.15]
