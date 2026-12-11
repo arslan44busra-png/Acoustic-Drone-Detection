@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import itertools
 import json
 import random
 from collections import Counter
@@ -23,6 +24,7 @@ from .splits import SPLIT_NAMES, split_records, write_jsonl
 
 DADS_DATASET_ID = "geronimobasso/drone-audio-detection-samples"
 DADS_LABELS = {0: "no_drone", 1: "drone"}
+_CHECKPOINT_INTERVAL = 5_000
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,7 @@ def prepare_balanced_subset(
     config = config or PreparationConfig()
     output = Path(output_dir)
     manifest_path = output / "balanced_manifest.jsonl"
+    checkpoint_path = output / "partial_scan_state.json"
     if resume:
         cached = _valid_existing_manifest(manifest_path, config)
         if cached is not None:
@@ -140,22 +143,73 @@ def prepare_balanced_subset(
             return cached, summary
 
     output.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(config.seed)
-    reservoirs: dict[int, list[dict[str, object]]] = {0: [], 1: []}
-    class_seen: Counter[int] = Counter()
-    class_valid: Counter[int] = Counter()
-    invalid_count = 0
-    duplicate_excess = 0
-    hashes: dict[str, int] = {}
-    cross_label_duplicates = 0
-    rates: Counter[int] = Counter()
-    durations: dict[int, list[float]] = {0: [], 1: []}
-    scanned = 0
+    checkpoint: dict[str, object] = {}
+    if resume and checkpoint_path.exists():
+        checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+        if checkpoint.get("config") != json.loads(json.dumps(asdict(config))):
+            raise ValueError("Partial DADS scan uses a different config/revision; use a fresh output folder")
 
-    for source_index, row in enumerate(dataset):
+    if checkpoint:
+        reservoirs = {label: list(checkpoint["reservoirs"][str(label)]) for label in (0, 1)}
+        class_seen = Counter({int(k): int(v) for k, v in checkpoint["class_seen"].items()})
+        class_valid = Counter({int(k): int(v) for k, v in checkpoint["class_valid"].items()})
+        invalid_count = int(checkpoint["invalid_count"])
+        duplicate_excess = int(checkpoint["duplicate_excess"])
+        cross_label_duplicates = int(checkpoint["cross_label_duplicates"])
+        hashes = {str(k): int(v) for k, v in checkpoint["hashes"].items()}
+        rates = Counter({int(k): int(v) for k, v in checkpoint["rates"].items()})
+        durations = {int(k): list(v) for k, v in checkpoint["durations"].items()}
+        resume_offset = int(checkpoint["scanned"])
+        if hasattr(dataset, "skip"):
+            rows_to_scan = dataset.skip(resume_offset)
+        else:
+            rows_to_scan = itertools.islice(dataset, resume_offset, None)
+        active = {str(Path(str(row["audio_path"])).resolve()) for bucket in reservoirs.values() for row in bucket}
+        for path in (output / "audio").glob("class_*/*.wav"):
+            if str(path.resolve()) not in active:
+                path.unlink(missing_ok=True)
+    else:
+        reservoirs = {0: [], 1: []}
+        class_seen = Counter()
+        class_valid = Counter()
+        invalid_count = 0
+        duplicate_excess = 0
+        cross_label_duplicates = 0
+        hashes: dict[str, int] = {}
+        rates = Counter()
+        durations = {0: [], 1: []}
+        resume_offset = 0
+        rows_to_scan = dataset
+    scanned = resume_offset
+
+    def save_checkpoint() -> None:
+        state = {
+            "config": asdict(config), "scanned": scanned,
+            "reservoirs": {str(label): reservoirs[label] for label in (0, 1)},
+            "class_seen": {str(k): int(class_seen[k]) for k in (0, 1)},
+            "class_valid": {str(k): int(class_valid[k]) for k in (0, 1)},
+            "invalid_count": invalid_count, "duplicate_excess": duplicate_excess,
+            "cross_label_duplicates": cross_label_duplicates, "hashes": hashes,
+            "rates": {str(k): int(v) for k, v in rates.items()},
+            "durations": {str(k): durations[k] for k in (0, 1)},
+        }
+        temp = checkpoint_path.with_suffix(".tmp")
+        temp.write_text(json.dumps(state), encoding="utf-8")
+        temp.replace(checkpoint_path)
+        active_paths = {str(Path(str(row["audio_path"])).resolve()) for bucket in reservoirs.values() for row in bucket}
+        for path in (output / "audio").glob("class_*/*.wav"):
+            if str(path.resolve()) not in active_paths:
+                path.unlink(missing_ok=True)
+
+    for source_index, row in enumerate(rows_to_scan, start=resume_offset):
+        # Persist a restart point every 5,000 rows. Candidate files and
+        # reservoir state are checkpointed together before stale files are removed.
+        if source_index > resume_offset and source_index % _CHECKPOINT_INTERVAL == 0:
+            scanned = source_index
+            save_checkpoint()
         if config.max_records_to_scan is not None and source_index >= config.max_records_to_scan:
             break
-        scanned += 1
+        scanned = source_index + 1
         if "audio" not in row or "label" not in row:
             raise ValueError("DADS rows must contain 'audio' and 'label'")
         label = int(row["label"])
@@ -192,7 +246,7 @@ def prepare_balanced_subset(
             accepted = True
             replace_at = len(bucket)
         else:
-            replace_at = rng.randrange(slot + 1)
+            replace_at = random.Random(config.seed + source_index).randrange(slot + 1)
             accepted = replace_at < config.samples_per_class
         if not accepted:
             continue
@@ -220,8 +274,6 @@ def prepare_balanced_subset(
         if len(bucket) < config.samples_per_class:
             bucket.append(record)
         else:
-            old_path = Path(str(bucket[replace_at]["audio_path"]))
-            old_path.unlink(missing_ok=True)
             bucket[replace_at] = record
 
     shortfalls = {label: config.samples_per_class - len(reservoirs[label]) for label in (0, 1)}
@@ -259,6 +311,7 @@ def prepare_balanced_subset(
         json.dumps({"config": asdict(config), "dataset_id": config.dataset_id,
                     "dataset_revision": config.dataset_revision}, indent=2), encoding="utf-8"
     )
+    checkpoint_path.unlink(missing_ok=True)
     return records, summary
 
 
