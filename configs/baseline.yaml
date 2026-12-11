@@ -3,19 +3,40 @@ audio:
   sample_rate: 16000
   mono: true
   segment_seconds: 0.5
+  minimum_valid_fraction: 0.8
 
 features:
+  type: log_mel
   n_fft: 512
   hop_length: 160
   n_mels: 64
+  center: true
   normalization: z_score
+
+data:
+  dataset_id: geronimobasso/drone-audio-detection-samples
+  samples_per_class: 5000
+  smoke_samples_per_class: 20
+  shuffle_buffer_size: 256
+  split_ratios: [0.70, 0.15, 0.15]
+  max_segments_per_recording: 1
+  resume: true
 
 training:
   seed: 42
   batch_size: 64
+  num_workers: 0
   learning_rate: 0.001
   epochs: 30
   early_stopping_patience: 5
 
 classification:
   labels: [no_drone, drone]
+
+augmentation:
+  enabled: false
+  random_gain_db: [-6.0, 6.0]
+  gaussian_noise_std: 0.005
+  max_time_shift_seconds: 0.05
+  specaugment_frequency_mask: 8
+  specaugment_time_mask: 8

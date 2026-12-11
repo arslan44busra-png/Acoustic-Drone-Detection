@@ -4,61 +4,48 @@ An academic research project for binary **Drone / No Drone** classification from
 
 ## Research scope
 
-The study will evaluate audio from DADS, ESC-50, and UrbanSound8K. The signal-processing baseline uses mono audio at a target sample rate, fixed-duration segments, STFT-derived Log-Mel spectrograms, and Z-score normalization. A lightweight convolutional neural network (CNN) will be implemented from scratch in PyTorch. No pretrained model or transfer learning is in scope. Training is planned on a Google Colab GPU; local development and the Streamlit demonstration run in Windows with VS Code.
+The study evaluates DADS, ESC-50, and UrbanSound8K. The signal-processing baseline uses mono audio at 16 kHz, fixed 0.5-second segments, STFT power or Log-Mel spectrograms, and train-only Z-score normalization. A lightweight convolutional neural network (CNN) will be implemented from scratch in PyTorch. No pretrained model or transfer learning is in scope. Data preparation and training run on Google Colab; local development and the Streamlit demonstration target Windows with VS Code.
 
-Performance has not yet been measured. No accuracy or other model results are reported at this setup stage.
+No model performance has been measured.
 
-## Repository layout
+## Pipeline
 
-```text
-configs/                 Experiment configuration
-data/                    Dataset policy and local data locations
-  raw/                   Downloaded source data (ignored by Git)
-  processed/             Derived audio/features (ignored by Git)
-  splits/                Split manifests (ignored by Git)
-notebooks/               Colab and exploratory notebooks
-src/drone_detection/     Installable Python package
-app/                     Streamlit demo
-scripts/                 Reproducible command-line workflows
-tests/                   Lightweight project checks
-checkpoints/             Model checkpoints (ignored by Git)
-results/                 Figures, metrics, and experiment artifacts
-reports/                 Research reports
-```
-
-The package is planned to grow into focused modules for preprocessing, feature extraction, dataset handling, augmentation, the model, training, evaluation, and inference. These modules will be added with their actual implementations rather than placeholder files.
+- `src/drone_detection/preprocessing.py`: SoundFile loading, mono conversion, resampling, fixed-length crops and invalid-audio checks.
+- `src/drone_detection/features.py`: STFT power, Log-Mel, train-only per-frequency Z-score statistics and config-keyed disk cache.
+- `src/drone_detection/splits.py`: group-aware split assignment and JSONL manifests.
+- `src/drone_detection/dataset.py`: cached PyTorch Dataset and train/validation/test DataLoaders.
+- `src/drone_detection/data_preparation.py`: streaming DADS validation, balanced subset sampling, audio audits, split manifests, and train-only normalization helpers.
+- `src/drone_detection/augmentation.py`: optional waveform and SpecAugment transforms.
+- `src/drone_detection/analysis.py`: manifest audit CSV/JSON and waveform/spectrogram PNG output.
+- `configs/baseline.yaml`: editable data, audio, feature, split, training, and augmentation presets.
+- `notebooks/01_data_preparation.ipynb`: Colab data preparation workflow.
 
 ## Requirements and installation
 
-Python 3.12 is required. On Windows, create or activate a project `.venv`, then install the project and development tools:
+Python 3.12 is required. On Windows, reuse an existing project `.venv`; otherwise create one:
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
-If `.venv` already exists, reuse it and run only the final install command. PyTorch and torchaudio are declared once as project dependencies. Keep them on a compatible release pair and verify both imports and versions after installation. A standard Windows pip install uses CPU wheels; CUDA is not needed for local development. For Colab, use its preconfigured GPU runtime and verify the installed PyTorch/torchaudio pair with `torch.cuda.is_available()` before training. If a fresh Colab runtime needs PyTorch, install a matching pair using the current command from the official PyTorch selector for that runtime; avoid blindly replacing Colab's CUDA-enabled build with a generic package install.
+The project declares one PyTorch/torchaudio release family. A standard Windows pip installation uses CPU wheels; CUDA is not needed locally. The Colab notebook checks the preinstalled torch/torchaudio and GPU state and does not replace PyTorch. Audio uses `Audio(decode=False)` and SoundFile, so decoding does not depend on torchcodec.
 
-## Configuration
+Run local synthetic checks with `python -m pytest -q` and `python -m pip check`.
 
-`configs/baseline.yaml` records starting values for audio, features, and training. These are provisional presets and must be reviewed after dataset inspection. They are not claims about an optimized setup.
+## Dataset and leakage notes
 
-## Data sources and handling
+The selected DADS repository has one `train` split and `audio` and `label` columns. Its published card reports 180,320 examples (16,729 label 0; 163,591 label 1), MIT at the repository level, and standardized 16 kHz mono WAV. These are upstream card values, not a local audit. The card lists ESC-50 and UrbanSound8K as contributing No-Drone sources, so they are not independent holdout sets after training on DADS unless overlaps are excluded. See [data/README.md](data/README.md).
 
-Dataset sources, storage rules, and leakage considerations are documented in [data/README.md](data/README.md). Audio and derived data are not committed. Dataset downloads and model training have not started.
+DADS documents no recording/session identifier. The preparation module groups exact decoded-waveform hashes before splitting; hashes do not detect excerpts, re-encodings, or shared provenance. Test manifests must remain outside training and hyperparameter selection.
 
-## Development status and workflow
+## Colab workflow
 
-Current status: repository scaffold, packaging metadata, baseline configuration, and setup checks. No dataset has been downloaded, no model has been trained, and no performance has been evaluated.
+1. Open `notebooks/01_data_preparation.ipynb` in Colab.
+2. Run all cells once with `SMOKE_TEST = True` (20 records per class); check the split manifests, figures, normalization file, and DataLoader batch.
+3. Set `SMOKE_TEST = False` and rerun all cells for the configured 5,000 records per class. Change `data.samples_per_class` in `configs/baseline.yaml` to adjust the target.
+4. Drive mounts at `/content/drive/MyDrive/Acoustic-Drone-Detection/`. The notebook clones or fast-forward pulls the repository, preserves Colab's torch/torchaudio installation, streams DADS with `Audio(decode=False)`, and saves audio, manifests, feature cache, train-only statistics, and reports under separate `smoke` and `full` folders.
+5. Review `source_analysis.json` and the report scopes. The preparation module scans the stream for class, duration, sample-rate, invalid-recording, and duplicate statistics; the notebook also records Hugging Face card metadata separately.
 
-Planned sequence:
-
-1. Inspect dataset licenses, labels, recording provenance, and class balance; define leakage-safe group splits.
-2. Implement reproducible audio loading, preprocessing, Log-Mel feature generation, and Z-score normalization.
-3. Implement the from-scratch CNN, training loop, early stopping, evaluation, and experiment logging.
-4. Train on Colab GPU, preserving configuration, split manifests, and small result artifacts for reproducibility.
-5. Build a Streamlit demo for single-recording inference and document limitations.
-
-Run the setup checks with `python -m pytest`. Install the app in editable mode so notebooks and scripts can import `drone_detection` from `src/`.
+The notebook reuses valid balanced manifests, WAVs, features, and normalization statistics. Feature cache keys include audio content and feature configuration. The source contains no recording/session ID; exact waveform hashes cannot detect excerpts, re-encodes, or related sessions. No model training or performance evaluation is performed.
