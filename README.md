@@ -18,10 +18,12 @@ No model performance has been measured.
 - `src/drone_detection/augmentation.py`: optional waveform and SpecAugment transforms.
 - `src/drone_detection/model.py`: scratch-built DroneNetCNN for STFT and Log-Mel inputs.
 - `src/drone_detection/training.py`: PyTorch BCEWithLogitsLoss/AdamW training, validation F1 checkpointing, CSV history, and resume support.
+- `src/drone_detection/evaluation.py`: classification metrics, confusion matrix/ROC/PR plots, model size and CPU latency evaluation.
 - `src/drone_detection/analysis.py`: manifest audit CSV/JSON and waveform/spectrogram PNG output.
 - `configs/baseline.yaml`: editable data, audio, feature, split, training, and augmentation presets.
 - `notebooks/01_data_preparation.ipynb`: Colab data preparation workflow.
 - `notebooks/02_model_training.ipynb`: Colab smoke and full model training workflow.
+- `notebooks/03_evaluation.ipynb`: validation-only experiment selection and independent test reporting in Colab.
 
 ## Requirements and installation
 
@@ -54,3 +56,19 @@ DADS documents no recording/session identifier. The preparation module groups ex
 5. Review `source_analysis.json` and the report scopes. The preparation module scans the stream for class, duration, sample-rate, invalid-recording, and duplicate statistics; the notebook also records Hugging Face card metadata separately.
 
 The sampler writes periodic Drive checkpoints and resumes from the saved stream offset; completed manifests, WAVs, segments, features, and normalization statistics are reused. Full mode makes one streaming pass over the source to calculate source-wide statistics and maintain a class-balanced reservoir; smoke mode scans at most 20,000 shuffled rows. Feature cache keys include audio content and feature configuration. The source contains no recording/session ID; exact waveform hashes cannot detect excerpts, re-encodes, or related sessions. The preparation notebook does not train a model or measure performance. The separate training notebook records measured metrics only when run in Colab.
+
+## Evaluation in Colab
+
+After training candidate Log-Mel, STFT, or augmentation experiments, open `notebooks/03_evaluation.ipynb`. Add each trained candidate with its weights and matching training normalizer. The notebook selects by validation F1 only, then evaluates the selected model on the independent test manifest. Metrics JSON/CSV and confusion matrix, ROC, and Precision-Recall PNG files are written under `results/evaluation/dads/{smoke,full}/`. CPU latency and parameter count are measured; weight file size is included when a path is supplied.
+
+
+## Yerel Streamlit demosu
+
+Model a??rl?klar? ve e?itimde kullan?lan normalizasyon dosyas? haz?r oldu?unda ikisini yerel makineye kopyalay?n. `.venv` etkinle?tirildikten sonra uygulamay? ba?lat?n:
+
+```powershell
+python -m pip install streamlit
+python -m streamlit run app/streamlit_app.py
+```
+
+Uygulamada sol panelden a??rl?k ve normalizasyon dosyalar?n?n yollar?n?, ayr?ca e?itimde kullan?lan Log-Mel veya STFT t?r?n? se?in. Ses dosyas? y?kleyerek kayd? dinleyebilir, dalga bi?imi ve Log-Mel grafi?ini g?rebilir ve CPU ?zerinde segment/dosya tahminlerini ?al??t?rabilirsiniz. Hen?z model dosyalar? yoksa uygulama tahmin ?retmeden a??klay?c? bir uyar? g?sterir.
