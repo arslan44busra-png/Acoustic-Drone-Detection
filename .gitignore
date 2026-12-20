@@ -41,6 +41,15 @@ data/splits/**
 *.pth
 *.ckpt
 *.onnx
+!results/training/dads/full/dronenet_best.pt
+# Keep only the deployable best weights; omit resumable training artifacts.
+results/training/**/dronenet_checkpoint.pt
+results/training/**/training_history.csv
+results/training/**/training_curves.png
+# Evaluation plots, source cards, split summaries, and recording manifests are local artifacts.
+results/evaluation/**
+results/figures/**
+results/metrics/**
 checkpoints/**
 !checkpoints/.gitkeep
 # Temporary and OS files

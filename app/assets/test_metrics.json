@@ -1,0 +1,40 @@
+{
+    "accuracy":  0.9933333333333333,
+    "precision":  0.9959785522788204,
+    "recall":  0.9906666666666667,
+    "f1_score":  0.9933155080213903,
+    "roc_auc":  0.9988142222222223,
+    "pr_auc":  0.9991780174960123,
+    "specificity":  0.996,
+    "threshold":  0.5,
+    "sample_count":  1500,
+    "confusion_matrix":  [
+                             [
+                                 747,
+                                 3
+                             ],
+                             [
+                                 7,
+                                 743
+                             ]
+                         ],
+    "true_negative":  747,
+    "false_positive":  3,
+    "false_negative":  7,
+    "true_positive":  743,
+    "experiment":  "logmel_test",
+    "parameter_count":  23473,
+    "weight_file_size_bytes":  101635,
+    "cpu_inference_latency":  {
+                                  "mean_ms":  1.2513987500028634,
+                                  "median_ms":  1.2235489999739002,
+                                  "p95_ms":  1.4510084000335155,
+                                  "repeats":  20
+                              },
+    "metadata":  {
+                     "split":  "independent_test",
+                     "selected_by":  "validation_f1",
+                     "feature_type":  "log_mel",
+                     "augmentation_training":  "kapalÄ±"
+                 }
+}
