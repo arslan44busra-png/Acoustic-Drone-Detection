@@ -108,7 +108,10 @@ else:
             result = predictor.predict(source)
         is_drone = result["file_prediction"] == "Drone"
         st.subheader("Analiz sonucu")
-        st.error("🚁 DRONE TESPİT EDİLDİ") if is_drone else st.success("✓ DRONE TESPİT EDİLMEDİ")
+    if is_drone:
+        st.error("🚁 DRONE TESPİT EDİLDİ")
+    else:
+        st.success("✓ DRONE TESPİT EDİLMEDİ")
         c1, c2, c3 = st.columns(3)
         c1.metric("Sınıflandırma", "Drone" if is_drone else "Drone değil")
         c2.metric("Drone tahmin skoru", f"%{result['drone_probability'] * 100:.1f}")
