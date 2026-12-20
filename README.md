@@ -16,9 +16,12 @@ No model performance has been measured.
 - `src/drone_detection/dataset.py`: cached PyTorch Dataset and train/validation/test DataLoaders.
 - `src/drone_detection/data_preparation.py`: streaming DADS validation, balanced subset sampling, audio audits, split manifests, and train-only normalization helpers.
 - `src/drone_detection/augmentation.py`: optional waveform and SpecAugment transforms.
+- `src/drone_detection/model.py`: scratch-built DroneNetCNN for STFT and Log-Mel inputs.
+- `src/drone_detection/training.py`: PyTorch BCEWithLogitsLoss/AdamW training, validation F1 checkpointing, CSV history, and resume support.
 - `src/drone_detection/analysis.py`: manifest audit CSV/JSON and waveform/spectrogram PNG output.
 - `configs/baseline.yaml`: editable data, audio, feature, split, training, and augmentation presets.
 - `notebooks/01_data_preparation.ipynb`: Colab data preparation workflow.
+- `notebooks/02_model_training.ipynb`: Colab smoke and full model training workflow.
 
 ## Requirements and installation
 
@@ -32,7 +35,9 @@ python -m pip install -e ".[dev]"
 
 The project declares one PyTorch/torchaudio release family. A standard Windows pip installation uses CPU wheels; CUDA is not needed locally. The Colab notebook checks the preinstalled torch/torchaudio and GPU state and does not replace PyTorch. Audio uses `Audio(decode=False)` and SoundFile, so decoding does not depend on torchcodec.
 
-Run local synthetic checks with `python -m pytest -q` and `python -m pip check`.
+Run local synthetic checks with `python -m pytest -q`. The model uses 16, 32, and 64 convolution filters, global average pooling, dropout 0.3, and one binary logit; it is initialized from scratch and has fewer than 100,000 trainable parameters. Training uses BCEWithLogitsLoss, AdamW at 0.001, batch size 64, up to 30 epochs, early stopping patience 5, and validation F1 for checkpoint selection.
+
+For Colab training, first finish `notebooks/01_data_preparation.ipynb` for the desired `smoke` or `full` run. Open `notebooks/02_model_training.ipynb`, mount Drive, run with `SMOKE_TEST = True` for the small training smoke check, then set it to `False` for full training. Training reads split manifests, feature cache, and matching train-only normalization statistics from `/content/drive/MyDrive/Acoustic-Drone-Detection/`. It writes the resumable checkpoint, best weights, CSV history, and training curves under `results/training/dads/{smoke,full}/`. Validation F1 selects weights; test manifests are not passed into model selection or training.
 
 ## Dataset and leakage notes
 
@@ -48,4 +53,4 @@ DADS documents no recording/session identifier. The preparation module groups ex
 4. Drive mounts at `/content/drive/MyDrive/Acoustic-Drone-Detection/`. The notebook clones or fast-forward pulls the repository, preserves Colab's torch/torchaudio installation, streams DADS with `Audio(decode=False)`, and saves audio, manifests, feature cache, train-only statistics, and reports under separate `smoke` and `full` folders.
 5. Review `source_analysis.json` and the report scopes. The preparation module scans the stream for class, duration, sample-rate, invalid-recording, and duplicate statistics; the notebook also records Hugging Face card metadata separately.
 
-The sampler writes periodic Drive checkpoints and resumes from the saved stream offset; completed manifests, WAVs, segments, features, and normalization statistics are reused. Full mode makes one streaming pass over the source to calculate source-wide statistics and maintain a class-balanced reservoir; smoke mode scans at most 20,000 shuffled rows. Feature cache keys include audio content and feature configuration. The source contains no recording/session ID; exact waveform hashes cannot detect excerpts, re-encodes, or related sessions. No model training or performance evaluation is performed.
+The sampler writes periodic Drive checkpoints and resumes from the saved stream offset; completed manifests, WAVs, segments, features, and normalization statistics are reused. Full mode makes one streaming pass over the source to calculate source-wide statistics and maintain a class-balanced reservoir; smoke mode scans at most 20,000 shuffled rows. Feature cache keys include audio content and feature configuration. The source contains no recording/session ID; exact waveform hashes cannot detect excerpts, re-encodes, or related sessions. The preparation notebook does not train a model or measure performance. The separate training notebook records measured metrics only when run in Colab.

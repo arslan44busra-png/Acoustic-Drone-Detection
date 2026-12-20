@@ -15,7 +15,7 @@ ESC-50 and UrbanSound8K are therefore likely direct or derivative overlaps with 
 
 The notebook uses `datasets` streaming on Colab and casts the audio column to `Audio(decode=False)`, then decodes each row with SoundFile. The preparation module scans rows individually to audit invalid/duplicate rows and reservoir-sample each class without retaining the corpus in RAM. Full mode scans the source once; smoke mode scans at most 20,000 shuffled rows. Only selected mono/resampled full recordings are kept on Drive; the full parquet corpus is never extracted there. Partial scan state is checkpointed every 5,000 rows and resumes from the saved stream offset for the same pinned revision and config.
 
-The default is 5,000 unique valid recordings per class. `data.samples_per_class` changes the quota; `data.smoke_samples_per_class` is 20. Run smoke and full modes in separate Drive folders. Reruns reuse valid manifests, audio segments, feature cache entries, and train-only normalization statistics; the Hugging Face revision is part of the preparation/cache identity.
+The full-mode target is 5,000 unique valid recordings per class. `data.samples_per_class` changes the quota; `data.smoke_samples_per_class` is 20. The notebook starts in smoke mode; switch `SMOKE_TEST` to `False` for the full source pass. Run smoke and full modes in separate Drive folders. Reruns reuse valid manifests, audio segments, feature cache entries, and train-only normalization statistics; the Hugging Face revision is part of the preparation/cache identity.
 
 ## Drive layout
 
