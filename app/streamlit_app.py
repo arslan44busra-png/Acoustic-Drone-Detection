@@ -228,8 +228,16 @@ else:
 
         st.caption(
             f"En yüksek segment skoru: %{result['maximum_segment_probability'] * 100:.1f} · "
-            f"Eşik üstü segment: {result['positive_segment_count']}/{result['segment_count']}. "
-            "Dosya kararı ortalama segment skoruna göre verilir."
+            f"Pozitif segment: {result['positive_segment_count']}/{result['segment_count']}. "
+        )
+        st.write(
+            f"En uzun pozitif seri: **{result['longest_run']}** segment. "
+            f"Drone kararı için gereken: **{result['required_run']}**."
+        )
+        st.caption(
+            "Skoru eşiğe ulaşan segment pozitiftir. Tek segmentli kayıtlarda bir, "
+            "diğerlerinde art arda en az iki pozitif segment gerekir. "
+            "Son pencere öncekiyle kısmen örtüşebilir."
         )
         with st.expander("Segment ayrıntıları"):
             st.dataframe(
@@ -251,7 +259,7 @@ try:
         METRICS_PATH.read_text(encoding="utf-8")
     )
 
-    st.caption("DADS ayrılmış test kümesi sonuçları; farklı kaynaklara genelleme garantisi değildir.")
+    st.caption("Bu ölçümler DADS testindeki 1.500 yarım saniyelik örneğe aittir. Uzun kayıtların dosya düzeyindeki başarısı ayrıca değerlendirilmelidir.")
 
     cols = st.columns(5)
 

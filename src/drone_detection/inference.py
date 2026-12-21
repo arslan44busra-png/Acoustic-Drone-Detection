@@ -8,6 +8,7 @@ from typing import Any
 
 import torch
 
+from .decision import decide
 from .features import FeatureConfig, FeatureNormalizer, extract_features
 from .model import DroneNetCNN
 from .preprocessing import InvalidAudioError, load_audio, pad_or_trim, to_mono
@@ -74,10 +75,12 @@ class DroneInference:
         average = sum(item["drone_probability"] for item in outputs) / len(outputs)
         maximum = max(item["drone_probability"] for item in outputs)
         positive_count = sum(item["drone_probability"] >= self.threshold for item in outputs)
-        return {"file_prediction": "Drone" if average >= self.threshold else "No Drone",
+        label, longest, required = decide([item["drone_probability"] for item in outputs], self.threshold)
+        return {"file_prediction": label,
+                "longest_run": longest, "required_run": required,
                 "drone_probability": average, "threshold": self.threshold, "segments": outputs,
                 "maximum_segment_probability": maximum, "positive_segment_count": positive_count,
-                "aggregation": "mean",
+                "aggregation": "consecutive",
                 "duration_seconds": audio.duration_seconds, "segment_count": len(outputs),
                 "inference_seconds": time.perf_counter() - started,
                 "feature_type": self.feature_config.feature_type,
