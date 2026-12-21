@@ -7,11 +7,31 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from torch import nn
 
 from .features import FeatureConfig, FeatureNormalizer, extract_features
 from .model import DroneNetCNN
-from .preprocessing import load_audio, segment_audio
+from .preprocessing import InvalidAudioError, load_audio, pad_or_trim, to_mono
+
+
+def inference_windows(waveform: torch.Tensor, segment_samples: int,
+                      min_valid_fraction: float = 0.8):
+    """Cover the recording in time order; report true sample offsets.
+
+    A short final remainder below the training minimum uses the last complete
+    window, overlapping the previous window rather than introducing excess
+    zero padding. A sufficiently long remainder is right-padded.
+    """
+    waveform = to_mono(waveform)
+    total = waveform.numel()
+    if segment_samples <= 0 or not 0 < min_valid_fraction <= 1:
+        raise ValueError("Invalid inference window configuration")
+    if total < segment_samples * min_valid_fraction:
+        raise InvalidAudioError(f"Ses kaydı en az {segment_samples * min_valid_fraction:.0f} örnek içermelidir.")
+    for start in range(0, total, segment_samples):
+        if total - start < segment_samples * min_valid_fraction:
+            start = max(0, total - segment_samples)
+        end = min(total, start + segment_samples)
+        yield start, end, pad_or_trim(waveform[start:end], segment_samples)
 
 
 class DroneInference:
@@ -40,22 +60,24 @@ class DroneInference:
         started = time.perf_counter()
         audio = load_audio(source, target_sample_rate=self.feature_config.sample_rate)
         segment_samples = round(self.segment_seconds * self.feature_config.sample_rate)
-        segments = segment_audio(audio.waveform, segment_samples=segment_samples,
-                                 max_segments=max(1, (audio.waveform.numel() + segment_samples - 1) // segment_samples),
-                                 min_valid_fraction=0.8)
+        segments = inference_windows(audio.waveform, segment_samples, min_valid_fraction=0.8)
         outputs = []
         with torch.inference_mode():
-            for index, waveform in enumerate(segments):
+            for index, (start, end, waveform) in enumerate(segments):
                 feature = extract_features(waveform, self.feature_config)
                 normalized = self.normalizer.transform(feature).unsqueeze(0).unsqueeze(0).to(self.device)
                 probability = float(torch.sigmoid(self.model(normalized).reshape(-1)[0]).cpu())
-                outputs.append({"segment_index": index, "start_seconds": index * self.segment_seconds,
-                                "end_seconds": min((index + 1) * self.segment_seconds, audio.duration_seconds),
+                outputs.append({"segment_index": index, "start_seconds": start / audio.sample_rate,
+                                "end_seconds": end / audio.sample_rate,
                                 "drone_probability": probability,
                                 "prediction": "Drone" if probability >= self.threshold else "No Drone"})
         average = sum(item["drone_probability"] for item in outputs) / len(outputs)
+        maximum = max(item["drone_probability"] for item in outputs)
+        positive_count = sum(item["drone_probability"] >= self.threshold for item in outputs)
         return {"file_prediction": "Drone" if average >= self.threshold else "No Drone",
                 "drone_probability": average, "threshold": self.threshold, "segments": outputs,
+                "maximum_segment_probability": maximum, "positive_segment_count": positive_count,
+                "aggregation": "mean",
                 "duration_seconds": audio.duration_seconds, "segment_count": len(outputs),
                 "inference_seconds": time.perf_counter() - started,
                 "feature_type": self.feature_config.feature_type,

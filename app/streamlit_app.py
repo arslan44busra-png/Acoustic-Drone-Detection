@@ -55,7 +55,7 @@ with st.sidebar:
         "Eğitilmiş ağırlıklar ve eğitim normalizasyonu "
         "proje dosyalarından yüklenir."
     )
-    st.caption("Bağımsız test kümesi: 1.500 ses")
+    st.caption("DADS ayrılmış test kümesi: 1.500 ses")
 
 if not all(
     path.is_file()
@@ -124,7 +124,10 @@ else:
         st.error(f"Ses dosyası okunamadı: {exc}")
         st.stop()
 
-    st.audio(source)
+    playable = io.BytesIO()
+    sf.write(playable, audio.waveform.cpu().numpy(), audio.sample_rate,
+             format="WAV", subtype="PCM_16")
+    st.audio(playable.getvalue(), format="audio/wav")
 
     st.caption(
         f"Seçili kayıt: **{upload.name}** · "
@@ -156,7 +159,7 @@ else:
         plt.close(fig)
 
     with right:
-        st.subheader("Log-Mel gösterimi")
+        st.subheader("Log-Mel gösterimi (ilk 0,5 sn)")
 
         segment_samples = round(0.5 * audio.sample_rate)
         segment = audio.waveform[:segment_samples]
@@ -186,7 +189,11 @@ else:
 
     if st.button("Kaydı analiz et", type="primary"):
         with st.spinner("Ses segmentleri analiz ediliyor..."):
-            result = predictor.predict(source)
+            try:
+                result = predictor.predict(source)
+            except (OSError, RuntimeError, ValueError) as exc:
+                st.error(f"Ses analiz edilemedi: {exc}")
+                st.stop()
 
         is_drone = result["file_prediction"] == "Drone"
 
@@ -205,7 +212,7 @@ else:
         )
 
         c2.metric(
-            "Drone tahmin skoru",
+            "Ortalama drone skoru",
             f"%{result['drone_probability'] * 100:.1f}"
         )
 
@@ -219,6 +226,11 @@ else:
             f"Eşik: %{result['threshold'] * 100:.0f}"
         )
 
+        st.caption(
+            f"En yüksek segment skoru: %{result['maximum_segment_probability'] * 100:.1f} · "
+            f"Eşik üstü segment: {result['positive_segment_count']}/{result['segment_count']}. "
+            "Dosya kararı ortalama segment skoruna göre verilir."
+        )
         with st.expander("Segment ayrıntıları"):
             st.dataframe(
                 result["segments"],
@@ -239,7 +251,7 @@ try:
         METRICS_PATH.read_text(encoding="utf-8")
     )
 
-    st.caption("Gerçek bağımsız test sonuçları")
+    st.caption("DADS ayrılmış test kümesi sonuçları; farklı kaynaklara genelleme garantisi değildir.")
 
     cols = st.columns(5)
 
